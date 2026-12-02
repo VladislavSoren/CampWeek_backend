@@ -1,5 +1,3 @@
-version: "3.9"
-
 services:
   app:
     build:
@@ -7,9 +5,14 @@ services:
       context: ./
 #    restart: "always"
     command: uvicorn main:app --host 0.0.0.0 --port 8000
+    env_file: .env
+    volumes:
+      - campweek-keys:/keys
     depends_on:
-      - pg
+      pg:
+        condition: service_healthy
     environment:
+      CAMPWEEK_KEY_PATH: /keys/secret.key
       CONFIG_CLASS: DevelopmentConfigDocker
       DB_NAME: ${DB_NAME}
       DB_USER: ${DB_USER}
@@ -21,12 +24,23 @@ services:
       - "5777:8000"
 
   pg:
-    image: postgres
+    image: postgres:16-bookworm
 #    restart: "always"
     environment:
       POSTGRES_DB: ${DB_NAME}
       POSTGRES_USER: ${DB_USER}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
       PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - campweek-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
     ports:
       - "${DB_PORT_OUT}:${DB_PORT}"
+
+volumes:
+  campweek-data:
+  campweek-keys:
