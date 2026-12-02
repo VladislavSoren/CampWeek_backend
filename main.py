@@ -45,7 +45,7 @@ async def load_schedule_or_create_blank():
         groups_bd = result.scalars().all()
 
         for name, token in GROUP_TOKEN_DICT.items():
-            if name not in set(groups_bd):
+            if token and name not in set(groups_bd):
                 new_obj = GroupVKCreate(name=name, token=encrypt_message(token, key).decode())
 
                 user = GroupVK(**new_obj.model_dump())

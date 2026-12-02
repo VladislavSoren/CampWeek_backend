@@ -1,8 +1,8 @@
+from core.vk_client import fetch_profile
 import datetime
 from typing import Annotated
 
-import requests
-from fastapi import APIRouter, Depends, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.params import Path
 
 # from fastapi.security import OAuth2PasswordBearer
@@ -62,34 +62,20 @@ async def vk_auth_callback(
     response: Response,
     session: AsyncSession = Depends(db_helper.scoped_session_dependency),
 ):
-    code_str = request.query_params  # 'code=77988c5befef82f190'
-
-    if not code_str:
-        return {"message": "Code not provided"}
-
-    # получаем токен доступа
-    redirect_uri_with_code = str(request.url).replace("?code", "&code")
-    access_token_url = settings.access_token_url + f"&redirect_uri={redirect_uri_with_code}" + "&scope=offline"
-    response_token = requests.get(access_token_url)
-    access_token_data = response_token.json()
-
-    if "access_token" not in access_token_data:
-        return {"message": "Access token not provided"}
-
-    # делаем запрос для получания данных юзера
-    fields = "&fields=sex,city,bdate"
-    user_info_url = settings.user_info_request_url + f"&access_token={access_token_data['access_token']}{fields}"
-    user_info_response = requests.get(user_info_url)
-    user_info_data = user_info_response.json()
-
-    if "response" not in user_info_data:
-        return {"message": "User data not available"}
-
-    vk_user_info = user_info_data["response"][0]
+    code = request.query_params.get("code")
+    if not code:
+        raise HTTPException(status_code=400, detail="Code not provided")
+    redirect_uri = str(request.url.replace(query=""))
+    vk_user_info = await fetch_profile(
+        settings.access_token_url, settings.user_info_request_url, code, redirect_uri
+    )
 
     date_string = vk_user_info.get("bdate")
     if date_string:
-        parsed_date = datetime.datetime.strptime(date_string, "%d.%m.%Y")
+        try:
+            parsed_date = datetime.datetime.strptime(date_string, "%d.%m.%Y")
+        except ValueError:
+            parsed_date = None
     else:
         parsed_date = None
 
@@ -116,11 +102,17 @@ async def vk_auth_callback(
     created_user = await crud.get_user_by_vk_id(session=session, user_vk_id=vk_id)
 
     # set redirect response
-    response = RedirectResponse(url=settings.ACCOUNT_PAGE_URL, status_code=status.HTTP_303_SEE_OTHER)
+    response = RedirectResponse(
+        url=settings.ACCOUNT_PAGE_URL, status_code=status.HTTP_303_SEE_OTHER
+    )
 
     # add cookie in response
-    response.set_cookie(key="access_token", value=create_access_token(created_user.id), httponly=False)
-    response.set_cookie(key="refresh_token", value=create_refresh_token(created_user.id), httponly=True)
+    response.set_cookie(
+        key="access_token", value=create_access_token(created_user.id), httponly=False
+    )
+    response.set_cookie(
+        key="refresh_token", value=create_refresh_token(created_user.id), httponly=True
+    )
 
     return response
 

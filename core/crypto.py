@@ -1,32 +1,30 @@
 import os
+from pathlib import Path
 
 from cryptography.fernet import Fernet
 
 
-# Генерируем случайный ключ
-def generate_key():
-    key = Fernet.generate_key()
-    file_path = "secret.key"
-
-    if not os.path.exists(file_path):
-        with open(file_path, "wb") as key_file:
-            key_file.write(key)
+def _path(file_path=None) -> Path:
+    return Path(file_path or os.getenv("CAMPWEEK_KEY_PATH", "secret.key"))
 
 
-# Загружаем ключ из файла
-def load_key():
-    return open("secret.key", "rb").read()
+def generate_key(file_path=None):
+    path = _path(file_path)
+    try:
+        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        return
+    with os.fdopen(descriptor, "wb") as key_file:
+        key_file.write(Fernet.generate_key())
 
 
-# Шифрование строки
+def load_key(file_path=None):
+    return _path(file_path).read_bytes()
+
+
 def encrypt_message(message, key):
-    fernet = Fernet(key)
-    encrypted_message = fernet.encrypt(message.encode())
-    return encrypted_message
+    return Fernet(key).encrypt(message.encode())
 
 
-# Дешифрование строки
 def decrypt_message(encrypted_message, key):
-    fernet = Fernet(key)
-    decrypted_message = fernet.decrypt(encrypted_message).decode()
-    return decrypted_message
+    return Fernet(key).decrypt(encrypted_message).decode()

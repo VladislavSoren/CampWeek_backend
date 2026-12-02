@@ -39,8 +39,10 @@ class DatabaseHelper:
     # одна сессия на view
     async def scoped_session_dependency(self) -> AsyncSession:
         session = self.get_scoped_session()
-        yield session
-        await session.close()
+        try:
+            yield session
+        finally:
+            await session.remove()
 
 
 db_helper = DatabaseHelper(
