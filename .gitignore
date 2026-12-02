@@ -145,3 +145,6 @@ secret.key
 
 # yml
 *.yml
+
+# Проверки GitHub Actions хранятся в репозитории
+!.github/workflows/*.yml
